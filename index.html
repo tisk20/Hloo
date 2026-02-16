@@ -1,0 +1,912 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RainGuard - Flood Alert System</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Outfit:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0a0f1a;
+      --bg-light: #111827;
+      --fg: #f0f4f8;
+      --muted: #64748b;
+      --accent: #00d4ff;
+      --accent-glow: rgba(0, 212, 255, 0.3);
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --card: rgba(17, 24, 39, 0.7);
+      --border: rgba(100, 116, 139, 0.2);
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      font-family: 'Space Grotesk', sans-serif;
+      background: var(--bg);
+      color: var(--fg);
+      overflow-x: hidden;
+    }
+
+    h1, h2, h3, h4 {
+      font-family: 'Outfit', sans-serif;
+    }
+
+    /* Rain Canvas */
+    #rain-canvas {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 1;
+      opacity: 0.6;
+    }
+
+    /* Gradient overlays */
+    .hero-gradient {
+      background: 
+        radial-gradient(ellipse 80% 50% at 50% -20%, rgba(0, 212, 255, 0.15), transparent),
+        radial-gradient(ellipse 60% 40% at 80% 60%, rgba(0, 100, 200, 0.1), transparent),
+        linear-gradient(180deg, var(--bg) 0%, var(--bg-light) 100%);
+    }
+
+    /* Glowing text */
+    .glow-text {
+      text-shadow: 0 0 40px var(--accent-glow);
+    }
+
+    /* Card styles */
+    .glass-card {
+      background: var(--card);
+      backdrop-filter: blur(20px);
+      border: 1px solid var(--border);
+      transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .glass-card:hover {
+      border-color: rgba(0, 212, 255, 0.3);
+      transform: translateY(-4px);
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3), 0 0 30px var(--accent-glow);
+    }
+
+    /* Risk gauge */
+    .gauge-container {
+      position: relative;
+      width: 280px;
+      height: 140px;
+    }
+
+    .gauge-bg {
+      fill: none;
+      stroke: rgba(100, 116, 139, 0.2);
+      stroke-width: 20;
+    }
+
+    .gauge-fill {
+      fill: none;
+      stroke-width: 20;
+      stroke-linecap: round;
+      transition: stroke-dashoffset 1.5s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    /* Alert pulse */
+    @keyframes pulse-ring {
+      0% { transform: scale(0.8); opacity: 1; }
+      100% { transform: scale(1.4); opacity: 0; }
+    }
+
+    .pulse-ring {
+      animation: pulse-ring 2s ease-out infinite;
+    }
+
+    /* Entrance animations */
+    @keyframes fadeInUp {
+      from {
+        opacity: 0;
+        transform: translateY(30px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    .animate-in {
+      opacity: 0;
+    }
+
+    .animate-in.visible {
+      animation: fadeInUp 0.8s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+    }
+
+    .delay-1 { animation-delay: 0.1s; }
+    .delay-2 { animation-delay: 0.2s; }
+    .delay-3 { animation-delay: 0.3s; }
+    .delay-4 { animation-delay: 0.4s; }
+    .delay-5 { animation-delay: 0.5s; }
+
+    /* Tabs */
+    .tab-btn {
+      position: relative;
+      padding: 0.75rem 1.5rem;
+      color: var(--muted);
+      transition: color 0.3s;
+    }
+
+    .tab-btn.active {
+      color: var(--accent);
+    }
+
+    .tab-btn::after {
+      content: '';
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      width: 100%;
+      height: 2px;
+      background: var(--accent);
+      transform: scaleX(0);
+      transition: transform 0.3s;
+    }
+
+    .tab-btn.active::after {
+      transform: scaleX(1);
+    }
+
+    .tab-content {
+      display: none;
+      animation: fadeIn 0.4s ease;
+    }
+
+    .tab-content.active {
+      display: block;
+    }
+
+    /* Emergency button */
+    .emergency-btn {
+      background: linear-gradient(135deg, var(--danger), #dc2626);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .emergency-btn::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: -100%;
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
+      animation: shimmer 2s infinite;
+    }
+
+    @keyframes shimmer {
+      100% { left: 100%; }
+    }
+
+    /* Water drop icon */
+    .water-drop {
+      position: relative;
+    }
+
+    .water-drop::after {
+      content: '';
+      position: absolute;
+      bottom: -10px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 20px;
+      height: 4px;
+      background: var(--accent);
+      border-radius: 50%;
+      filter: blur(4px);
+      opacity: 0.6;
+    }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar {
+      width: 8px;
+    }
+
+    ::-webkit-scrollbar-track {
+      background: var(--bg);
+    }
+
+    ::-webkit-scrollbar-thumb {
+      background: var(--border);
+      border-radius: 4px;
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+      background: var(--muted);
+    }
+
+    /* Reduced motion */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+      #rain-canvas {
+        display: none;
+      }
+    }
+
+    /* Focus states */
+    button:focus-visible, a:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+  </style>
+</head>
+<body>
+  <!-- Rain Canvas -->
+  <canvas id="rain-canvas" aria-hidden="true"></canvas>
+
+  <!-- Navigation -->
+  <nav class="fixed top-0 left-0 right-0 z-50 px-6 py-4" role="navigation" aria-label="Main navigation">
+    <div class="max-w-7xl mx-auto flex items-center justify-between">
+      <a href="#" class="flex items-center gap-3 group">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-400 to-blue-600 flex items-center justify-center water-drop">
+          <svg class="w-6 h-6 text-white" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M12 2c-5.33 4.55-8 8.48-8 11.8 0 4.98 3.8 8.2 8 8.2s8-3.22 8-8.2c0-3.32-2.67-7.25-8-11.8zm0 18c-3.35 0-6-2.57-6-6.2 0-2.34 1.95-5.44 6-9.14 4.05 3.7 6 6.79 6 9.14 0 3.63-2.65 6.2-6 6.2z"/>
+          </svg>
+        </div>
+        <span class="font-bold text-xl tracking-tight group-hover:text-cyan-400 transition-colors">RainGuard</span>
+      </a>
+      <div class="hidden md:flex items-center gap-8">
+        <a href="#forecast" class="text-sm text-gray-400 hover:text-white transition-colors">Forecast</a>
+        <a href="#safety" class="text-sm text-gray-400 hover:text-white transition-colors">Safety Tips</a>
+        <a href="#emergency" class="text-sm text-gray-400 hover:text-white transition-colors">Emergency</a>
+        <button class="px-4 py-2 rounded-lg bg-cyan-500/10 border border-cyan-500/30 text-cyan-400 text-sm font-medium hover:bg-cyan-500/20 transition-all">
+          Get Alerts
+        </button>
+      </div>
+      <button class="md:hidden text-white" aria-label="Menu">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/>
+        </svg>
+      </button>
+    </div>
+  </nav>
+
+  <!-- Hero Section -->
+  <section class="hero-gradient min-h-screen relative z-10 flex items-center pt-20">
+    <div class="max-w-7xl mx-auto px-6 py-20 grid lg:grid-cols-2 gap-12 items-center">
+      <div>
+        <div class="animate-in visible">
+          <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-400 text-sm font-medium mb-6">
+            <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+            Monsoon Alert Active
+          </span>
+        </div>
+        <h1 class="animate-in visible delay-1 text-5xl md:text-7xl font-bold leading-tight mb-6">
+          Stay Ahead of<br>
+          <span class="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-blue-500">the Storm</span>
+        </h1>
+        <p class="animate-in visible delay-2 text-lg text-gray-400 mb-8 max-w-lg">
+          Real-time flood alerts, local rain predictions, and life-saving safety information for your area. Be prepared, stay protected.
+        </p>
+        <div class="animate-in visible delay-3 flex flex-wrap gap-4">
+          <a href="#forecast" class="px-6 py-3 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 text-white font-semibold hover:shadow-lg hover:shadow-cyan-500/30 transition-all">
+            Check Your Area
+          </a>
+          <a href="#emergency" class="emergency-btn px-6 py-3 rounded-xl text-white font-semibold">
+            Emergency Contacts
+          </a>
+        </div>
+      </div>
+      
+      <!-- Weather Display Card -->
+      <div class="animate-in visible delay-4">
+        <div class="glass-card rounded-3xl p-8">
+          <div class="flex items-center justify-between mb-8">
+            <div>
+              <p class="text-gray-400 text-sm">Current Location</p>
+              <h3 class="text-2xl font-bold">Mumbai, India</h3>
+            </div>
+            <div class="text-right">
+              <p class="text-gray-400 text-sm">Last Updated</p>
+              <p class="text-sm" id="current-time">--:--</p>
+            </div>
+          </div>
+          
+          <!-- Rain Gauge -->
+          <div class="flex items-center justify-center mb-8">
+            <div class="gauge-container">
+              <svg viewBox="0 0 200 100" class="w-full">
+                <path class="gauge-bg" d="M 20 90 A 80 80 0 0 1 180 90"/>
+                <path id="gauge-fill" class="gauge-fill" d="M 20 90 A 80 80 0 0 1 180 90" stroke="url(#gauge-gradient)" stroke-dasharray="251.2" stroke-dashoffset="251.2"/>
+                <defs>
+                  <linearGradient id="gauge-gradient" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stop-color="#22c55e"/>
+                    <stop offset="50%" stop-color="#f59e0b"/>
+                    <stop offset="100%" stop-color="#ef4444"/>
+                  </linearGradient>
+                </defs>
+              </svg>
+              <div class="absolute bottom-0 left-1/2 -translate-x-1/2 text-center">
+                <p class="text-4xl font-bold" id="rain-value">0%</p>
+                <p class="text-gray-400 text-sm">Flood Risk</p>
+              </div>
+            </div>
+          </div>
+          
+          <!-- Stats Grid -->
+          <div class="grid grid-cols-3 gap-4">
+            <div class="text-center p-4 rounded-xl bg-white/5">
+              <svg class="w-6 h-6 mx-auto mb-2 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z"/>
+              </svg>
+              <p class="text-2xl font-bold">85%</p>
+              <p class="text-xs text-gray-400">Humidity</p>
+            </div>
+            <div class="text-center p-4 rounded-xl bg-white/5">
+              <svg class="w-6 h-6 mx-auto mb-2 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"/>
+              </svg>
+              <p class="text-2xl font-bold">23km/h</p>
+              <p class="text-xs text-gray-400">Wind</p>
+            </div>
+            <div class="text-center p-4 rounded-xl bg-white/5">
+              <svg class="w-6 h-6 mx-auto mb-2 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"/>
+              </svg>
+              <p class="text-2xl font-bold">127mm</p>
+              <p class="text-xs text-gray-400">Rainfall</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Rain Forecast Section -->
+  <section id="forecast" class="relative z-10 py-24 bg-gradient-to-b from-transparent to-slate-900/50">
+    <div class="max-w-7xl mx-auto px-6">
+      <div class="text-center mb-16 animate-in">
+        <h2 class="text-4xl md:text-5xl font-bold mb-4">7-Day Rain Forecast</h2>
+        <p class="text-gray-400 max-w-2xl mx-auto">Monitor precipitation levels and plan ahead with accurate weather predictions for your region.</p>
+      </div>
+      
+      <div class="grid grid-cols-7 gap-3 md:gap-4 animate-in" id="forecast-cards">
+        <!-- Filled by JS -->
+      </div>
+    </div>
+  </section>
+
+  <!-- Safety Tips Section -->
+  <section id="safety" class="relative z-10 py-24">
+    <div class="max-w-7xl mx-auto px-6">
+      <div class="text-center mb-12 animate-in">
+        <h2 class="text-4xl md:text-5xl font-bold mb-4">Flood Safety Guidelines</h2>
+        <p class="text-gray-400">Essential knowledge to protect yourself and your family during floods.</p>
+      </div>
+      
+      <!-- Tabs -->
+      <div class="flex justify-center mb-12 animate-in">
+        <div class="inline-flex rounded-xl bg-white/5 p-1 border border-white/10">
+          <button class="tab-btn active rounded-lg" data-tab="before" aria-selected="true">Before Flood</button>
+          <button class="tab-btn rounded-lg" data-tab="during" aria-selected="false">During Flood</button>
+          <button class="tab-btn rounded-lg" data-tab="after" aria-selected="false">After Flood</button>
+        </div>
+      </div>
+      
+      <!-- Tab Content -->
+      <div class="tab-content active" id="tab-before">
+        <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div class="glass-card rounded-2xl p-6 animate-in">
+            <div class="w-12 h-12 rounded-xl bg-cyan-500/10 flex items-center justify-center mb-4">
+              <svg class="w-6 h-6 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/>
+              </svg>
+            </div>
+            <h3 class="text-xl font-semibold mb-2">Prepare Emergency Kit</h3>
+            <p class="text-gray-400 text-sm">Stock water, non-perishable food, flashlight, batteries, first aid supplies, and important documents in waterproof bags.</p>
+          </div>
+          <div class="glass-card rounded-2xl p-6 animate-in delay-1">
+            <div class="w-12 h-12 rounded-xl bg-cyan-500/10 flex items-center justify-center mb-4">
+              <svg class="w-6 h-6 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/>
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/>
+              </svg>
+            </div>
+            <h3 class="text-xl font-semibold mb-2">Know Evacuation Routes</h3>
+            <p class="text-gray-400 text-sm">Identify multiple evacuation paths to higher ground. Practice the route with family members before emergencies occur.</p>
+          </div>
+          <div class="glass-card rounded-2xl p-6 animate-in delay-2">
+            <div class="w-12 h-12 rounded-xl bg-cyan-500/10 flex items-center justify-center mb-4">
+              <svg class="w-6 h-6 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"/>
+              </svg>
+            </div>
+            <h3 class="text-xl font-semibold mb-2">Stay Informed</h3>
+            <p class="text-gray-400 text-sm">Monitor weather apps, radio, and local news. Sign up for community alert systems to receive real-time warnings.</p>
+          </div>
+          <div class="glass-card rounded-2xl p-6 animate-in delay-3">
+            <div class="w-12 h-12 rounded-xl bg-cyan-500/10 flex items-center justify-center mb-4">
+              <svg class="w-6 h-6 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/>
+              </svg>
+            </div>
+            <h3 class="text-xl font-semibold mb-2">Protect Your Home</h3>
+            <p class="text-gray-400 text-sm">Install check valves in plumbing to prevent backup. Consider flood insurance. Elevate electrical appliances if possible.</p>
+          </div>
+          <div class="glass-card rounded-2xl p-6 animate-in delay-4">
+            <div class="w-12 h-12 rounded-xl bg-cyan-500/10 flex items-center justify-center mb-4">
+              <svg class="w-6 h-6 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/>
+              </svg>
+            </div>
+            <h3 class="text-xl font-semibold mb-2">Communication Plan</h3>
+            <p class="text-gray-400 text-sm">Establish a family communication plan with meeting points. Ensure everyone knows emergency contacts and how to reach each other.</p>
+          </div>
+          <div class="glass-card rounded-2xl p-6 animate-in delay-5">
+            <div class="w-12 h-12 rounded-xl bg-cyan-500/10 flex items-center justify-center mb-4">
+              <svg class="w-6 h-6 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/>
+              </svg>
+            </div>
+            <h3 class="text-xl font-semibold mb-2">Document Everything</h3>
+            <p class="text-gray-400 text-sm">Keep copies of important documents in cloud storage and waterproof containers. Take photos of your property for insurance purposes.</p>
+          </div>
+        </div>
+      </div>
+      
+      <div class="tab-content" id="tab-during">
+        <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div class="glass-card rounded-2xl p-6 animate-in">
+            <div class="w-12 h-12 rounded-xl bg-amber-500/10 flex items-center justify-center mb-4">
+              <svg class="w-6 h-6 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+              </svg>
+            </div>
+            <h3 class="text-xl font-semibold mb-2">Move to Higher Ground</h3>
+            <p class="text-gray-400 text-sm">Evacuate immediately when warned. Never wait for instructions if you see rising water. Move perpendicular to water flow.</p>
+          </div>
+          <div class="glass-card rounded-2xl p-6 animate-in delay-1">
+            <div class="w-12 h-12 rounded-xl bg-amber-500/10 flex items-center justify-center mb-4">
+              <svg class="w-6 h-6 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"/>
+              </svg>
+            </div>
+            <h3 class="text-xl font-semibold mb-2">Never Walk in Moving Water</h3>
+            <p class="text-gray-400 text-sm">Six inches of moving water can knock you down. If you must walk, use a stick to check ground firmness ahead.</p>
+          </div>
+          <div class="glass-card rounded-2xl p-6 animate-in delay-2">
+            <div class="w-12 h-12 rounded-xl bg-amber-500/10 flex items-center justify-center mb-4">
+              <svg class="w-6 h-6 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17a2 2 0 11-4 0 2 2 0 014 0zM19 17a2 2 0 11-4 0 2 2 0 014 0z"/>
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0"/>
+              </svg>
+            </div>
+            <h3 class="text-xl font-semibold mb-2">Turn Around, Don't Drown</h3>
+            <p class="text-gray-400 text-sm">Never drive through flooded roads. Just 12 inches of water can float most vehicles. Two feet can carry away SUVs and trucks.</p>
+          </div>
+          <div class="glass-card rounded-2xl p-6 animate-in delay-3">
+            <div class="w-12 h-12 rounded-xl bg-amber-500/10 flex items-center justify-center mb-4">
+              <svg class="w-6 h-6 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+              </svg>
+            </div>
+            <h3 class="text-xl font-semibold mb-2">Stay Off Bridges</h3>
+            <p class="text-gray-400 text-sm">Avoid bridges over fast-moving water. Floodwaters can scour foundations and cause sudden collapse without warning.</p>
+          </div>
+          <div class="glass-card rounded-2xl p-6 animate-in delay-4">
+            <div class="w-12 h-12 rounded-xl bg-amber-500/10 flex items-center justify-center mb-4">
+              <svg class="w-6 h-6 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/>
+              </svg>
+            </div>
+            <h3 class="text-xl font-semibold mb-2">Disconnect Utilities</h3>
+            <p class="text-gray-400 text-sm">If instructed, turn off main power switches and gas valves. Unplug appliances. Never touch electrical equipment if wet or standing in water.</p>
+          </div>
+          <div class="glass-card rounded-2xl p-6 animate-in delay-5">
+            <div class="w-12 h-12 rounded-xl bg-amber-500/10 flex items-center justify-center mb-4">
+              <svg class="w-6 h-6 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/>
+              </svg>
+            </div>
+            <h3 class="text-xl font-semibold mb-2">Listen for Warnings</h3>
+            <p class="text-gray-400 text-sm">Stay tuned to emergency broadcasts. Follow all instructions from authorities immediately. Conditions can change rapidly.</p>
+          </div>
+        </div>
+      </div>
+      
+      <div class="tab-content" id="tab-after">
+        <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div class="glass-card rounded-2xl p-6 animate-in">
+            <div class="w-12 h-12 rounded-xl bg-green-500/10 flex items-center justify-center mb-4">
+              <svg class="w-6 h-6 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+              </svg>
+            </div>
+            <h3 class="text-xl font-semibold mb-2">Wait for All-Clear</h3>
+            <p class="text-gray-400 text-sm">Only return home when authorities say it's safe. Floodwaters may have weakened structures or left hidden dangers.</p>
+          </div>
+          <div class="glass-card rounded-2xl p-6 animate-in delay-1">
+            <div class="w-12 h-12 rounded-xl bg-green-500/10 flex items-center justify-center mb-4">
+              <svg class="w-6 h-6 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"/>
+              </svg>
+            </div>
+            <h3 class="text-xl font-semibold mb-2">Avoid Floodwater Contact</h3>
+            <p class="text-gray-400 text-sm">Floodwater may be contaminated with sewage, chemicals, or debris. Wear protective clothing if contact is unavoidable.</p>
+          </div>
+          <div class="glass-card rounded-2xl p-6 animate-in delay-2">
+            <div class="w-12 h-12 rounded-xl bg-green-500/10 flex items-center justify-center mb-4">
+              <svg class="w-6 h-6 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/>
+              </svg>
+            </div>
+            <h3 class="text-xl font-semibold mb-2">Document Damage</h3>
+            <p class="text-gray-400 text-sm">Take photos and videos of all damage before cleaning. This documentation is crucial for insurance claims and assistance.</p>
+          </div>
+          <div class="glass-card rounded-2xl p-6 animate-in delay-3">
+            <div class="w-12 h-12 rounded-xl bg-green-500/10 flex items-center justify-center mb-4">
+              <svg class="w-6 h-6 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+              </svg>
+            </div>
+            <h3 class="text-xl font-semibold mb-2">Check for Hazards</h3>
+            <p class="text-gray-400 text-sm">Inspect for structural damage, gas leaks, electrical hazards, and contaminated water before re-entering any building.</p>
+          </div>
+          <div class="glass-card rounded-2xl p-6 animate-in delay-4">
+            <div class="w-12 h-12 rounded-xl bg-green-500/10 flex items-center justify-center mb-4">
+              <svg class="w-6 h-6 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"/>
+              </svg>
+            </div>
+            <h3 class="text-xl font-semibold mb-2">Clean Safely</h3>
+            <p class="text-gray-400 text-sm">Wear protective gear during cleanup. Disinfect everything touched by floodwater. Dry out structures within 24-48 hours to prevent mold.</p>
+          </div>
+          <div class="glass-card rounded-2xl p-6 animate-in delay-5">
+            <div class="w-12 h-12 rounded-xl bg-green-500/10 flex items-center justify-center mb-4">
+              <svg class="w-6 h-6 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 5.636l-3.536 3.536m0 5.656l3.536 3.536M9.172 9.172L5.636 5.636m3.536 9.192l-3.536 3.536M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-5 0a4 4 0 11-8 0 4 4 0 018 0z"/>
+              </svg>
+            </div>
+            <h3 class="text-xl font-semibold mb-2">Seek Assistance</h3>
+            <p class="text-gray-400 text-sm">Contact emergency services if trapped. Register with local authorities for disaster relief. Don't hesitate to ask for help.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Emergency Contacts Section -->
+  <section id="emergency" class="relative z-10 py-24 bg-gradient-to-b from-transparent to-red-950/20">
+    <div class="max-w-7xl mx-auto px-6">
+      <div class="text-center mb-16 animate-in">
+        <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-red-500/10 border border-red-500/30 text-red-400 text-sm font-medium mb-6">
+          <span class="w-2 h-2 rounded-full bg-red-400 animate-pulse"></span>
+          24/7 Emergency Support
+        </span>
+        <h2 class="text-4xl md:text-5xl font-bold mb-4">Emergency Contacts</h2>
+        <p class="text-gray-400 max-w-2xl mx-auto">Save these numbers. In an emergency, every second counts.</p>
+      </div>
+      
+      <div class="grid md:grid-cols-2 lg:grid-cols-4 gap-6 animate-in">
+        <a href="tel:112" class="glass-card rounded-2xl p-6 text-center group hover:border-red-500/50">
+          <div class="relative inline-flex mb-4">
+            <div class="absolute inset-0 rounded-full bg-red-500/20 pulse-ring"></div>
+            <div class="w-16 h-16 rounded-full bg-red-500/10 flex items-center justify-center relative">
+              <svg class="w-8 h-8 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 5.636l-3.536 3.536m0 5.656l3.536 3.536M9.172 9.172L5.636 5.636m3.536 9.192l-3.536 3.536M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-5 0a4 4 0 11-8 0 4 4 0 018 0z"/>
+              </svg>
+            </div>
+          </div>
+          <h3 class="text-xl font-semibold mb-1">Emergency Services</h3>
+          <p class="text-3xl font-bold text-red-400 group-hover:text-red-300 transition-colors">112</p>
+          <p class="text-xs text-gray-500 mt-2">Police, Fire, Ambulance</p>
+        </a>
+        
+        <a href="tel:1078" class="glass-card rounded-2xl p-6 text-center group hover:border-orange-500/50">
+          <div class="relative inline-flex mb-4">
+            <div class="absolute inset-0 rounded-full bg-orange-500/20 pulse-ring" style="animation-delay: 0.3s;"></div>
+            <div class="w-16 h-16 rounded-full bg-orange-500/10 flex items-center justify-center relative">
+              <svg class="w-8 h-8 text-orange-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"/>
+              </svg>
+            </div>
+          </div>
+          <h3 class="text-xl font-semibold mb-1">Flood Helpline</h3>
+          <p class="text-3xl font-bold text-orange-400 group-hover:text-orange-300 transition-colors">1078</p>
+          <p class="text-xs text-gray-500 mt-2">Disaster Management</p>
+        </a>
+        
+        <a href="tel:108" class="glass-card rounded-2xl p-6 text-center group hover:border-cyan-500/50">
+          <div class="relative inline-flex mb-4">
+            <div class="absolute inset-0 rounded-full bg-cyan-500/20 pulse-ring" style="animation-delay: 0.6s;"></div>
+            <div class="w-16 h-16 rounded-full bg-cyan-500/10 flex items-center justify-center relative">
+              <svg class="w-8 h-8 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"/>
+              </svg>
+            </div>
+          </div>
+          <h3 class="text-xl font-semibold mb-1">Ambulance</h3>
+          <p class="text-3xl font-bold text-cyan-400 group-hover:text-cyan-300 transition-colors">108</p>
+          <p class="text-xs text-gray-500 mt-2">Medical Emergency</p>
+        </a>
+        
+        <a href="tel:1070" class="glass-card rounded-2xl p-6 text-center group hover:border-blue-500/50">
+          <div class="relative inline-flex mb-4">
+            <div class="absolute inset-0 rounded-full bg-blue-500/20 pulse-ring" style="animation-delay: 0.9s;"></div>
+            <div class="w-16 h-16 rounded-full bg-blue-500/10 flex items-center justify-center relative">
+              <svg class="w-8 h-8 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"/>
+              </svg>
+            </div>
+          </div>
+          <h3 class="text-xl font-semibold mb-1">Railway Helpline</h3>
+          <p class="text-3xl font-bold text-blue-400 group-hover:text-blue-300 transition-colors">1070</p>
+          <p class="text-xs text-gray-500 mt-2">Travel Assistance</p>
+        </a>
+      </div>
+      
+      <!-- Additional Contacts -->
+      <div class="mt-12 glass-card rounded-2xl p-8 animate-in">
+        <h3 class="text-xl font-semibold mb-6 text-center">State Emergency Operations Centers</h3>
+        <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4" id="state-contacts">
+          <!-- Filled by JS -->
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer class="relative z-10 py-12 border-t border-white/5">
+    <div class="max-w-7xl mx-auto px-6">
+      <div class="flex flex-col md:flex-row items-center justify-between gap-6">
+        <div class="flex items-center gap-3">
+          <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-cyan-400 to-blue-600 flex items-center justify-center">
+            <svg class="w-5 h-5 text-white" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M12 2c-5.33 4.55-8 8.48-8 11.8 0 4.98 3.8 8.2 8 8.2s8-3.22 8-8.2c0-3.32-2.67-7.25-8-11.8z"/>
+            </svg>
+          </div>
+          <span class="font-semibold">RainGuard</span>
+        </div>
+        <p class="text-sm text-gray-500">Designed to save lives during monsoon season. Stay safe, stay informed.</p>
+        <p class="text-xs text-gray-600">2024 RainGuard. Data sourced from IMD.</p>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    // Data
+    const forecastData = [
+      { day: 'Mon', date: 'Jan 15', rain: 90, temp: 28, status: 'Heavy Rain' },
+      { day: 'Tue', date: 'Jan 16', rain: 75, temp: 27, status: 'Moderate' },
+      { day: 'Wed', date: 'Jan 17', rain: 60, temp: 29, status: 'Light Rain' },
+      { day: 'Thu', date: 'Jan 18', rain: 30, temp: 30, status: 'Cloudy' },
+      { day: 'Fri', date: 'Jan 19', rain: 45, temp: 29, status: 'Showers' },
+      { day: 'Sat', date: 'Jan 20', rain: 85, temp: 26, status: 'Heavy Rain' },
+      { day: 'Sun', date: 'Jan 21', rain: 55, temp: 28, status: 'Moderate' }
+    ];
+
+    const stateContacts = [
+      { state: 'Maharashtra', number: '022-22027990' },
+      { state: 'Kerala', number: '0471-2335369' },
+      { state: 'Karnataka', number: '080-22373333' },
+      { state: 'Tamil Nadu', number: '044-28292570' },
+      { state: 'Gujarat', number: '079-23251900' },
+      { state: 'West Bengal', number: '033-22143589' }
+    ];
+
+    // Initialize forecast cards
+    const forecastContainer = document.getElementById('forecast-cards');
+    if (forecastContainer) {
+      forecastData.forEach((day, index) => {
+        const isHighRisk = day.rain >= 70;
+        const card = document.createElement('div');
+        card.className = `glass-card rounded-2xl p-4 text-center ${index === 0 ? 'border-cyan-500/30' : ''}`;
+        card.innerHTML = `
+          <p class="text-sm font-medium ${isHighRisk ? 'text-red-400' : 'text-gray-400'}">${day.day}</p>
+          <p class="text-xs text-gray-500 mb-3">${day.date}</p>
+          <div class="w-12 h-12 mx-auto mb-3 rounded-full flex items-center justify-center ${isHighRisk ? 'bg-red-500/20' : 'bg-cyan-500/10'}">
+            ${isHighRisk ? `
+              <svg class="w-6 h-6 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+              </svg>
+            ` : `
+              <svg class="w-6 h-6 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z"/>
+              </svg>
+            `}
+          </div>
+          <p class="text-2xl font-bold ${isHighRisk ? 'text-red-400' : 'text-white'}">${day.rain}%</p>
+          <p class="text-xs text-gray-500 mt-1">${day.status}</p>
+          <p class="text-sm text-cyan-400 mt-2">${day.temp}°C</p>
+        `;
+        forecastContainer.appendChild(card);
+      });
+    }
+
+    // Initialize state contacts
+    const stateContainer = document.getElementById('state-contacts');
+    if (stateContainer) {
+      stateContacts.forEach(contact => {
+        const div = document.createElement('div');
+        div.className = 'flex items-center justify-between p-3 rounded-lg bg-white/5 hover:bg-white/10 transition-colors';
+        div.innerHTML = `
+          <span class="text-sm text-gray-300">${contact.state}</span>
+          <span class="text-sm font-medium text-cyan-400">${contact.number}</span>
+        `;
+        stateContainer.appendChild(div);
+      });
+    }
+
+    // Rain animation
+    const canvas = document.getElementById('rain-canvas');
+    const ctx = canvas.getContext('2d');
+    let drops = [];
+    let animationId = null;
+
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+
+    function createDrop() {
+      return {
+        x: Math.random() * canvas.width,
+        y: Math.random() * -100,
+        length: Math.max(10, Math.random() * 25 + 10),
+        speed: Math.max(4, Math.random() * 8 + 4),
+        opacity: Math.max(0.1, Math.random() * 0.3 + 0.1)
+      };
+    }
+
+    function initDrops() {
+      drops = [];
+      const dropCount = Math.floor(canvas.width / 15);
+      for (let i = 0; i < dropCount; i++) {
+        const drop = createDrop();
+        drop.y = Math.random() * canvas.height;
+        drops.push(drop);
+      }
+    }
+
+    function animateRain() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      
+      drops.forEach((drop, index) => {
+        ctx.beginPath();
+        ctx.moveTo(drop.x, drop.y);
+        ctx.lineTo(drop.x, drop.y + drop.length);
+        ctx.strokeStyle = `rgba(0, 212, 255, ${drop.opacity})`;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        
+        drop.y += drop.speed;
+        
+        if (drop.y > canvas.height) {
+          drops[index] = createDrop();
+        }
+      });
+      
+      animationId = requestAnimationFrame(animateRain);
+    }
+
+    // Check for reduced motion preference
+    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (!prefersReducedMotion) {
+      resizeCanvas();
+      initDrops();
+      animateRain();
+      
+      window.addEventListener('resize', () => {
+        resizeCanvas();
+        initDrops();
+      });
+    }
+
+    // Gauge animation
+    function animateGauge() {
+      const gaugeFill = document.getElementById('gauge-fill');
+      const rainValue = document.getElementById('rain-value');
+      if (!gaugeFill || !rainValue) return;
+      
+      const targetValue = 73;
+      const circumference = 251.2;
+      const offset = circumference - (targetValue / 100) * circumference;
+      
+      setTimeout(() => {
+        gaugeFill.style.strokeDashoffset = offset;
+        
+        let currentValue = 0;
+        const interval = setInterval(() => {
+          if (currentValue >= targetValue) {
+            clearInterval(interval);
+            return;
+          }
+          currentValue++;
+          rainValue.textContent = currentValue + '%';
+        }, 20);
+      }, 500);
+    }
+
+    animateGauge();
+
+    // Update time
+    function updateTime() {
+      const timeEl = document.getElementById('current-time');
+      if (!timeEl) return;
+      const now = new Date();
+      timeEl.textContent = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+    }
+    
+    updateTime();
+    setInterval(updateTime, 1000);
+
+    // Tabs functionality
+    const tabBtns = document.querySelectorAll('.tab-btn');
+    const tabContents = document.querySelectorAll('.tab-content');
+
+    tabBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const tabId = btn.dataset.tab;
+        
+        tabBtns.forEach(b => {
+          b.classList.remove('active');
+          b.setAttribute('aria-selected', 'false');
+        });
+        tabContents.forEach(c => c.classList.remove('active'));
+        
+        btn.classList.add('active');
+        btn.setAttribute('aria-selected', 'true');
+        const targetContent = document.getElementById(`tab-${tabId}`);
+        if (targetContent) {
+          targetContent.classList.add('active');
+        }
+      });
+    });
+
+    // Scroll reveal
+    const observerOptions = {
+      threshold: 0.1,
+      rootMargin: '0px 0px -50px 0px'
+    };
+
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('visible');
+        }
+      });
+    }, observerOptions);
+
+    document.querySelectorAll('.animate-in:not(.visible)').forEach(el => {
+      observer.observe(el);
+    });
+
+    // Cleanup on page unload
+    window.addEventListener('beforeunload', () => {
+      if (animationId) {
+        cancelAnimationFrame(animationId);
+      }
+    });
+  </script>
+</body>
+</html>
